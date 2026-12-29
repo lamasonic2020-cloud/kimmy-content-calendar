@@ -113,6 +113,13 @@ h1{font-size:20px;font-weight:700;margin:0;letter-spacing:.02em}
 .hints>div+div,.hints>label+label{margin-top:4px}
 .hints span{overflow-wrap:anywhere}
 .storyinput{flex:1;min-width:0;padding:5px 8px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;font-size:16px}
+.part .vread{white-space:normal}
+.vmeta{font-size:13px;color:var(--muted);line-height:1.65;margin:2px 0 10px;font-variant-numeric:tabular-nums}
+.vblock+.vblock{border-top:1px solid var(--line);margin-top:14px;padding-top:13px}
+.vcue{display:flex;align-items:baseline;gap:10px;justify-content:space-between;color:var(--accent);font-weight:700;font-size:13px;margin-bottom:5px;user-select:none;-webkit-user-select:none}
+.vclock{color:var(--muted);font-size:12.5px;font-weight:500;font-variant-numeric:tabular-nums}
+.vwords{white-space:pre-wrap;line-height:1.85}
+.vblock:first-child .vwords{font-size:1.06em;font-weight:700}
 .part .px{white-space:pre-wrap;overflow-wrap:anywhere;max-width:34em}
 .sheet .foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
 .mv{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -794,7 +801,37 @@ function render(){
 }
 
 /* ---------- copy sheet ---------- */
+function voiceCount(value){
+  return (value.match(/[一-鿿A-Za-z0-9]/g)||[]).length;
+}
+function voiceBlocks(value){return value.trim().split(/\n[ \t]*\n+/);}
+function voiceSummary(value,edit){
+  var count=voiceCount(value),sec=Math.round(count/4);
+  var line='約 '+sec+' 秒 · 每秒約 4 字';
+  if(edit)line+='　'+(sec<70?'可再補一個細節':sec>90?'可再精簡一些':'目標 70–90 秒')+'。請用空白行分成五段。';
+  if(voiceBlocks(value).length!==5)line+='　目前有 '+voiceBlocks(value).length+' 段，分成五段後會顯示段落標記。';
+  return line;
+}
+function voiceBody(value){
+  var beats=voiceBlocks(value);
+  if(beats.length!==5)return el('div',{'class':'px',text:value});
+  var labels=['反差開場','痛點','原因','解法','行動引導 CTA'];
+  var total=0;
+  var result=el('div',{'class':'px vread'});
+  beats.forEach(function(line,i){
+    var start=Math.round(total/4);
+    total+=voiceCount(line);
+    var end=Math.round(total/4);
+    var heading=el('div',{'class':'vcue'},[
+      el('span',{text:labels[i]}),
+      el('span',{'class':'vclock',text:start+'–'+end+' 秒'})
+    ]);
+    result.appendChild(el('div',{'class':'vblock'},[heading,el('div',{'class':'vwords',text:line})]));
+  });
+  return result;
+}
 function partBody(it,p){
+  if(p.voicePlan===5)return voiceBody(p.x);
   var body=el('div',{'class':'px',text:p.x});
   var url='https://line.me/R/ti/p/%40kimmy';
   if(it.fmt==='th'&&p.x.endsWith(url)){
@@ -887,6 +924,7 @@ function sheet(it){
     b.addEventListener('click',function(){copyText(partText(it,p),b);});
     var ph=el('div',{'class':'ph'},[p.l?el('span',{'class':'pl',text:p.l}):null,el('span',{'class':'spacer'}),b]);
     if(editing&&it.parts.length>1&&['st','ig','th'].includes(it.fmt))ph.appendChild(act('移除這則',function(){changeParts(it,index);},'danger'));
+    var meter=p.voicePlan===5?el('div',{'class':'vmeta',text:voiceSummary(p.x,editing)}):null;
     var hints=null;
     if(it.fmt==='st'){
       hints=el('div',{'class':'hints'});
@@ -907,11 +945,12 @@ function sheet(it){
       ta.value=isPost?p.x.replace(/\n\u200b\n/g,'\n\n'):p.x;
       ta.addEventListener('input',function(){
         p.x=isPost?ta.value.split(/\n[\s\u200b]*\n/).map(function(q){return q.replace(/^\s+|\s+$/g,'');}).filter(function(q){return q;}).join('\n\u200b\n'):ta.value.replace(/\s+$/,'');
+        if(meter)meter.textContent=voiceSummary(p.x,true);
         grow(ta);touch();
       });
-      box.appendChild(el('div',{'class':'part'},[ph,tin,ta,hints]));
+      box.appendChild(el('div',{'class':'part'},[ph,meter,tin,ta,hints]));
       setTimeout(function(){grow(ta);},0);
-    }else box.appendChild(el('div',{'class':'part'},[ph,p.t?el('div',{'class':'pt',text:p.t}):null,partBody(it,p),hints]));
+    }else box.appendChild(el('div',{'class':'part'},[ph,meter,p.t?el('div',{'class':'pt',text:p.t}):null,partBody(it,p),hints]));
   });
   if(editing){
     if(['st','ig','th'].includes(it.fmt))box.appendChild(el('div',{'class':'foot'},[act(it.fmt==='ig'?'＋ 新增一頁':'＋ 新增一則',function(){changeParts(it,null);})]));
